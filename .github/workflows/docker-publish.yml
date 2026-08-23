@@ -70,7 +70,7 @@ jobs:
           port: ${{ secrets.VPS_PORT || '22' }}
           envs: GHCR_OWNER,UI_IMAGE_TAG
           script: |
-            cd /opt/ichallengeyou
+            cd $HOME/ichallengeyou
             if [ -n "${{ secrets.GHCR_PULL_TOKEN }}" ]; then
               echo "${{ secrets.GHCR_PULL_TOKEN }}" | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
             fi

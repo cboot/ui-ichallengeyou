@@ -13,6 +13,7 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [user, setUser] = useState(null)
+  const [token, setToken] = useState(localStorage.getItem('token') || '')
 
   const [login, setLogin] = useState({ usernameOrEmail: '', password: '' })
 
@@ -20,17 +21,18 @@ function App() {
 
   const [challenge, setChallenge] = useState(null)
 
-  const [token, setToken] = useState('')
+  const [challengeToken, setChallengeToken] = useState('')
   const [result, setResult] = useState(null)
 
   const [reportId, setReportId] = useState('')
   const [report, setReport] = useState(null)
 
   async function post(path, body) {
+    const headers = { 'Content-Type': 'application/json' }
+    if (token) headers['Authorization'] = `Bearer ${token}`
     const res = await fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
+      headers,
       body: JSON.stringify(body)
     })
     if (!res.ok) {
@@ -41,7 +43,9 @@ function App() {
   }
 
   async function get(path) {
-    const res = await fetch(path, { credentials: 'include' })
+    const headers = {}
+    if (token) headers['Authorization'] = `Bearer ${token}`
+    const res = await fetch(path, { headers })
     if (!res.ok) {
       const text = await res.text()
       throw new Error(`${res.status}: ${text}`)
@@ -53,17 +57,25 @@ function App() {
     const params = new URLSearchParams(window.location.search)
     const tokenParam = params.get('token')
     if (tokenParam) {
-      setToken(tokenParam)
+      setChallengeToken(tokenParam)
     }
 
-    setLoading(true)
-    get('/api/users/me')
-      .then(data => {
-        setUser(data)
-        setView(tokenParam ? VIEWS.ACCEPT : VIEWS.CHALLENGE)
-      })
-      .catch(() => setView(VIEWS.LOGIN))
-      .finally(() => setLoading(false))
+    if (token) {
+      setLoading(true)
+      get('/api/users/me')
+        .then(data => {
+          setUser(data)
+          setView(tokenParam ? VIEWS.ACCEPT : VIEWS.CHALLENGE)
+        })
+        .catch(() => {
+          setToken('')
+          localStorage.removeItem('token')
+          setView(VIEWS.LOGIN)
+        })
+        .finally(() => setLoading(false))
+    } else {
+      setView(VIEWS.LOGIN)
+    }
   }, [])
 
   function mainCharacter(u) {
@@ -76,6 +88,8 @@ function App() {
     setError(null)
     try {
       const data = await post('/api/users/login', login)
+      setToken(data.accessToken)
+      localStorage.setItem('token', data.accessToken)
       setUser(data)
       setView(VIEWS.CHALLENGE)
     } catch (err) {
@@ -91,6 +105,8 @@ function App() {
     setError(null)
     try {
       const data = await post('/api/users/register', reg)
+      setToken(data.accessToken)
+      localStorage.setItem('token', data.accessToken)
       setUser(data)
       setView(VIEWS.CHALLENGE)
     } catch (err) {
@@ -128,7 +144,7 @@ function App() {
     setLoading(true)
     setError(null)
     try {
-      const data = await post(`/api/challenges/${token}/accept`, { defenderId })
+      const data = await post(`/api/challenges/${challengeToken}/accept`, { defenderId })
       setResult(data)
     } catch (err) {
       setError(err.message)
@@ -153,6 +169,8 @@ function App() {
 
   function logout() {
     setUser(null)
+    setToken('')
+    localStorage.removeItem('token')
     setChallenge(null)
     setResult(null)
     setReport(null)
@@ -278,7 +296,7 @@ function App() {
           <form onSubmit={handleAcceptChallenge}>
             <label>
               Challenge token
-              <input value={token} onChange={e => setToken(e.target.value)} required />
+              <input value={challengeToken} onChange={e => setChallengeToken(e.target.value)} required />
             </label>
             <button type="submit">Fight!</button>
           </form>

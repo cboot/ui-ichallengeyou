@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 const VIEWS = {
+  LOGIN: 'Login',
   REGISTER: 'Register',
   CHALLENGE: 'Challenge',
   ACCEPT: 'Accept',
@@ -8,46 +9,28 @@ const VIEWS = {
 }
 
 function App() {
-  const [view, setView] = useState(VIEWS.REGISTER)
+  const [view, setView] = useState(VIEWS.LOGIN)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [user, setUser] = useState(null)
 
-  // Register
-  const [reg, setReg] = useState({ username: '', email: '', nickname: '', characterName: '' })
-  const [registered, setRegistered] = useState(null)
+  const [login, setLogin] = useState({ usernameOrEmail: '', password: '' })
 
-  // Challenge
-  const [attackerId, setAttackerId] = useState('')
+  const [reg, setReg] = useState({ username: '', email: '', password: '', nickname: '', characterName: '' })
+
   const [challenge, setChallenge] = useState(null)
 
-  // Accept
   const [token, setToken] = useState('')
-  const [defenderId, setDefenderId] = useState('')
   const [result, setResult] = useState(null)
 
-  // Report
   const [reportId, setReportId] = useState('')
   const [report, setReport] = useState(null)
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const tokenParam = params.get('token')
-    if (tokenParam) {
-      setToken(tokenParam)
-      setView(VIEWS.ACCEPT)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (registered?.player?.characters?.length) {
-      setAttackerId(registered.player.characters[0].id)
-    }
-  }, [registered])
 
   async function post(path, body) {
     const res = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify(body)
     })
     if (!res.ok) {
@@ -58,12 +41,48 @@ function App() {
   }
 
   async function get(path) {
-    const res = await fetch(path)
+    const res = await fetch(path, { credentials: 'include' })
     if (!res.ok) {
       const text = await res.text()
       throw new Error(`${res.status}: ${text}`)
     }
     return res.json()
+  }
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const tokenParam = params.get('token')
+    if (tokenParam) {
+      setToken(tokenParam)
+    }
+
+    setLoading(true)
+    get('/api/users/me')
+      .then(data => {
+        setUser(data)
+        setView(tokenParam ? VIEWS.ACCEPT : VIEWS.CHALLENGE)
+      })
+      .catch(() => setView(VIEWS.LOGIN))
+      .finally(() => setLoading(false))
+  }, [])
+
+  function mainCharacter(u) {
+    return u?.player?.characters?.[0]?.id
+  }
+
+  async function handleLogin(e) {
+    e.preventDefault()
+    setLoading(true)
+    setError(null)
+    try {
+      const data = await post('/api/users/login', login)
+      setUser(data)
+      setView(VIEWS.CHALLENGE)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
   }
 
   async function handleRegister(e) {
@@ -72,7 +91,8 @@ function App() {
     setError(null)
     try {
       const data = await post('/api/users/register', reg)
-      setRegistered(data)
+      setUser(data)
+      setView(VIEWS.CHALLENGE)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -80,8 +100,12 @@ function App() {
     }
   }
 
-  async function handleCreateChallenge(e) {
-    e.preventDefault()
+  async function handleCreateChallenge() {
+    const attackerId = mainCharacter(user)
+    if (!attackerId) {
+      setError('No character found')
+      return
+    }
     setLoading(true)
     setError(null)
     try {
@@ -96,6 +120,11 @@ function App() {
 
   async function handleAcceptChallenge(e) {
     e.preventDefault()
+    const defenderId = mainCharacter(user)
+    if (!defenderId) {
+      setError('No character found')
+      return
+    }
     setLoading(true)
     setError(null)
     try {
@@ -122,31 +151,66 @@ function App() {
     }
   }
 
+  function logout() {
+    setUser(null)
+    setChallenge(null)
+    setResult(null)
+    setReport(null)
+    setView(VIEWS.LOGIN)
+  }
+
   return (
     <div className="app">
       <header>
         <h1>I Challenge You</h1>
-        <p>Share a link, accept a fight, and see the report.</p>
+        <p>Login, challenge a friend, and fight.</p>
       </header>
 
-      <nav>
-        {Object.values(VIEWS).map(v => (
-          <button
-            key={v}
-            className={v === view ? 'active' : ''}
-            onClick={() => { setView(v); setError(null) }}
-          >
-            {v}
-          </button>
-        ))}
-      </nav>
+      {user && (
+        <nav>
+          {Object.values(VIEWS).filter(v => v !== VIEWS.LOGIN && v !== VIEWS.REGISTER).map(v => (
+            <button
+              key={v}
+              className={v === view ? 'active' : ''}
+              onClick={() => { setView(v); setError(null) }}
+            >
+              {v}
+            </button>
+          ))}
+          <button onClick={logout}>Logout</button>
+        </nav>
+      )}
+
+      {!user && (
+        <nav>
+          <button className={view === VIEWS.LOGIN ? 'active' : ''} onClick={() => { setView(VIEWS.LOGIN); setError(null) }}>Login</button>
+          <button className={view === VIEWS.REGISTER ? 'active' : ''} onClick={() => { setView(VIEWS.REGISTER); setError(null) }}>Register</button>
+        </nav>
+      )}
 
       {error && <p className="error">{error}</p>}
       {loading && <p>Loading...</p>}
 
+      {view === VIEWS.LOGIN && (
+        <section>
+          <h2>Login</h2>
+          <form onSubmit={handleLogin}>
+            <label>
+              Username or email
+              <input value={login.usernameOrEmail} onChange={e => setLogin({ ...login, usernameOrEmail: e.target.value })} required />
+            </label>
+            <label>
+              Password
+              <input type="password" value={login.password} onChange={e => setLogin({ ...login, password: e.target.value })} required />
+            </label>
+            <button type="submit">Login</button>
+          </form>
+        </section>
+      )}
+
       {view === VIEWS.REGISTER && (
         <section>
-          <h2>Create account & character</h2>
+          <h2>Register</h2>
           <form onSubmit={handleRegister}>
             <label>
               Username
@@ -155,6 +219,10 @@ function App() {
             <label>
               Email
               <input type="email" value={reg.email} onChange={e => setReg({ ...reg, email: e.target.value })} required />
+            </label>
+            <label>
+              Password
+              <input type="password" value={reg.password} onChange={e => setReg({ ...reg, password: e.target.value })} required />
             </label>
             <label>
               Player nickname
@@ -166,25 +234,19 @@ function App() {
             </label>
             <button type="submit">Register</button>
           </form>
-          {registered && (
-            <div className="card">
-              <strong>Registered!</strong>
-              <pre>{JSON.stringify(registered, null, 2)}</pre>
-            </div>
-          )}
         </section>
       )}
 
       {view === VIEWS.CHALLENGE && (
         <section>
           <h2>Create a challenge</h2>
-          <form onSubmit={handleCreateChallenge}>
-            <label>
-              Your character id
-              <input value={attackerId} onChange={e => setAttackerId(e.target.value)} required />
-            </label>
-            <button type="submit">Create challenge link</button>
-          </form>
+          {user && (
+            <>
+              <p>Playing as: <strong>{user.username}</strong></p>
+              <p>Character: {user.player.characters[0].name} ({user.player.characters[0].id})</p>
+              <button onClick={handleCreateChallenge}>Create challenge link</button>
+            </>
+          )}
           {challenge && (
             <div className="card">
               <p><strong>Token:</strong> {challenge.token}</p>
@@ -207,14 +269,16 @@ function App() {
       {view === VIEWS.ACCEPT && (
         <section>
           <h2>Accept a challenge</h2>
+          {user && (
+            <>
+              <p>Defender: <strong>{user.username}</strong></p>
+              <p>Character: {user.player.characters[0].name} ({user.player.characters[0].id})</p>
+            </>
+          )}
           <form onSubmit={handleAcceptChallenge}>
             <label>
               Challenge token
               <input value={token} onChange={e => setToken(e.target.value)} required />
-            </label>
-            <label>
-              Your character id
-              <input value={defenderId} onChange={e => setDefenderId(e.target.value)} required />
             </label>
             <button type="submit">Fight!</button>
           </form>

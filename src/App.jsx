@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const VIEWS = {
   REGISTER: 'Register',
@@ -28,6 +28,21 @@ function App() {
   // Report
   const [reportId, setReportId] = useState('')
   const [report, setReport] = useState(null)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const tokenParam = params.get('token')
+    if (tokenParam) {
+      setToken(tokenParam)
+      setView(VIEWS.ACCEPT)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (registered?.player?.characters?.length) {
+      setAttackerId(registered.player.characters[0].id)
+    }
+  }, [registered])
 
   async function post(path, body) {
     const res = await fetch(path, {
@@ -173,8 +188,17 @@ function App() {
           {challenge && (
             <div className="card">
               <p><strong>Token:</strong> {challenge.token}</p>
-              <p><strong>Share link:</strong> {challenge.acceptUrl}</p>
-              <p>Paste this URL and let your friend enter their character id to fight.</p>
+              <p><strong>Backend accept endpoint:</strong> {challenge.acceptUrl}</p>
+              {(() => {
+                const shareLink = `${window.location.origin}/?token=${challenge.token}`
+                return (
+                  <>
+                    <p><strong>Share URL:</strong> {shareLink}</p>
+                    <button type="button" onClick={() => navigator.clipboard.writeText(shareLink)}>Copy share link</button>
+                  </>
+                )
+              })()}
+              <p>Open the share URL on another browser to auto-fill the Accept tab.</p>
             </div>
           )}
         </section>

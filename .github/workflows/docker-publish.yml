@@ -1,6 +1,7 @@
 name: Build and push UI image to GHCR
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main

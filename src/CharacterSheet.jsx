@@ -18,6 +18,7 @@ const SLOTS = [
   { key: 'head', label: 'Head', area: 'head' },
   { key: 'rightEarring', label: 'R. Earring', area: 'right-earring' },
   { key: 'leftHand', label: 'Left hand', area: 'left-hand' },
+  { key: 'twoHands', label: 'Two hands', area: 'two-hands' },
   { key: 'necklace', label: 'Necklace', area: 'necklace' },
   { key: 'rightHand', label: 'Right hand', area: 'right-hand' },
   { key: 'arms', label: 'Arms', area: 'arms' },
@@ -29,12 +30,25 @@ const SLOTS = [
   { key: 'boots', label: 'Boots', area: 'boots' },
 ]
 
-const STAT_ORDER = [
+const ATTRIBUTE_ORDER = [
   { key: 'strength', label: 'Strength' },
   { key: 'agility', label: 'Agility' },
   { key: 'intelligence', label: 'Intelligence' },
   { key: 'vitality', label: 'Vitality' },
   { key: 'luck', label: 'Luck' },
+]
+
+const DERIVED_STAT_ORDER = [
+  { key: 'attack', label: 'Attack' },
+  { key: 'defense', label: 'Defense' },
+  { key: 'speed', label: 'Speed' },
+  { key: 'maxHealth', label: 'Max Health' },
+  { key: 'criticalChance', label: 'Crit Chance' },
+  { key: 'criticalDamage', label: 'Crit Damage' },
+  { key: 'evasion', label: 'Evasion' },
+  { key: 'parry', label: 'Parry' },
+  { key: 'energy', label: 'Energy' },
+  { key: 'magicPower', label: 'Magic Power' },
 ]
 
 function formatAttribute(name) {
@@ -59,7 +73,7 @@ function ItemCard({ item }) {
         <ul className="item-stats">
           {item.stats.map((s, i) => (
             <li key={i}>
-              {formatAttribute(s.attribute)} +{s.value}
+              {formatAttribute(s.statType)} +{s.value}
             </li>
           ))}
         </ul>
@@ -68,14 +82,15 @@ function ItemCard({ item }) {
   )
 }
 
-export default function CharacterSheet({ character, readOnly = false, onAllocate, onReset }) {
+export default function CharacterSheet({ character, readOnly = false, onAllocate, onReset, tab = 'stats' }) {
   if (!character) {
     return <p className="error">No character found.</p>
   }
 
-  const stats = character.statistics || {}
-  const level = stats.level || 1
-  const exp = stats.experience || 0
+  const attributes = character.statistics || {}
+  const derivedStats = character.stats || {}
+  const level = attributes.level || 1
+  const exp = attributes.experience || 0
   const currentThreshold = xpThreshold(level)
   const nextThreshold = xpThreshold(level + 1)
   const progress =
@@ -83,8 +98,8 @@ export default function CharacterSheet({ character, readOnly = false, onAllocate
       ? Math.min(1, Math.max(0, (exp - currentThreshold) / (nextThreshold - currentThreshold)))
       : 0
 
-  const unspentPoints = stats.unspentStatPoints || 0
-  const hasAllocatedStats = STAT_ORDER.some(stat => (stats[stat.key] || 0) > 0)
+  const unspentPoints = attributes.unspentStatPoints || 0
+  const hasAllocatedStats = ATTRIBUTE_ORDER.some(stat => (attributes[stat.key] || 0) > 0)
 
   return (
     <div className={`character-sheet${readOnly ? ' read-only' : ''}`}>
@@ -98,50 +113,68 @@ export default function CharacterSheet({ character, readOnly = false, onAllocate
         )}
       </div>
 
-      <div className="level-panel">
-        <div className="level-badge">
-          <span className="level-label">Lv.</span>
-          <span className="level-value">{level}</span>
-        </div>
-        <div className="exp-bar-wrap">
-          <div className="exp-info">
-            <span>Experience</span>
-            <span>
-              {exp.toLocaleString()} / {nextThreshold.toLocaleString()} XP
-            </span>
+      {tab !== 'inventory' && (
+        <div className="level-panel">
+          <div className="level-badge">
+            <span className="level-label">Lv.</span>
+            <span className="level-value">{level}</span>
           </div>
-          <div className="exp-bar">
-            <div
-              className="exp-fill"
-              style={{ width: `${Math.round(progress * 100)}%` }}
-            />
-          </div>
-        </div>
-      </div>
-
-      <h4>Equipment</h4>
-      <div className="equipment-grid">
-        {SLOTS.map(slot => {
-          const item = character[slot.key]
-          return (
-            <div
-              key={slot.key}
-              className={`equipment-slot${item ? ' filled' : ''}`}
-              style={{ gridArea: slot.area }}
-            >
-              <div className="slot-label">{slot.label}</div>
-              {item ? <ItemCard item={item} /> : <div className="empty-slot">Empty</div>}
+          <div className="exp-bar-wrap">
+            <div className="exp-info">
+              <span>Experience</span>
+              <span>
+                {exp.toLocaleString()} / {nextThreshold.toLocaleString()} XP
+              </span>
             </div>
-          )
-        })}
-      </div>
+            <div className="exp-bar">
+              <div
+                className="exp-fill"
+                style={{ width: `${Math.round(progress * 100)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
-      <h4>Stats</h4>
+      {tab === 'inventory' && (
+        <div className="equipment-panel">
+          <h4>Equipment</h4>
+          <div className="equipment-grid">
+            {SLOTS.map(slot => {
+              const item = character[slot.key]
+              return (
+                <div
+                  key={slot.key}
+                  className={`equipment-slot${item ? ' filled' : ''}`}
+                  style={{ gridArea: slot.area }}
+                >
+                  <div className="slot-label">{slot.label}</div>
+                  {item ? <ItemCard item={item} /> : <div className="empty-slot">Empty</div>}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {tab === 'stats' && (
+        <div className="attributes-panel">
+          <h4>Derived Stats</h4>
       <div className="stats-grid">
-        {STAT_ORDER.map(stat => (
+        {DERIVED_STAT_ORDER.map(stat => (
           <div key={stat.key} className="stat-card">
             <span className="stat-label">{stat.label}</span>
-            <span className="stat-value">{stats[stat.key] ?? 0}</span>
+            <span className="stat-value">{derivedStats[stat.key] ?? 0}</span>
+          </div>
+        ))}
+      </div>
+
+      <h4>Attributes</h4>
+      <div className="stats-grid">
+        {ATTRIBUTE_ORDER.map(stat => (
+          <div key={stat.key} className="stat-card">
+            <span className="stat-label">{stat.label}</span>
+            <span className="stat-value">{attributes[stat.key] ?? 0}</span>
             {onAllocate && !readOnly && (
               <button
                 className="allocate-button"
@@ -155,6 +188,20 @@ export default function CharacterSheet({ character, readOnly = false, onAllocate
           </div>
         ))}
       </div>
+
+      {derivedStats.skills?.length > 0 && (
+        <div className="skills-list">
+          <h4>Equipped Skills</h4>
+          <ul className="item-stats">
+            {derivedStats.skills.map((skill, i) => (
+              <li key={i}>
+                {skill.name} — damage {skill.damage} (cd {skill.cooldown})
+                {skill.scalingAttribute && `, scales with ${formatAttribute(skill.scalingAttribute)}`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="stat-points-panel">
         <p className="unspent-points">
@@ -171,6 +218,8 @@ export default function CharacterSheet({ character, readOnly = false, onAllocate
           </button>
         )}
       </div>
+    </div>
+  )}
     </div>
   )
 }

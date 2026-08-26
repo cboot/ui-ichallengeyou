@@ -206,6 +206,14 @@ export default function CombatReplay({ report, onClose, onFinished }) {
         )}
       </div>
 
+      {isDone && report.goldGained != null && (
+        <div className="rewards-bar">
+          <span>Gold: {report.goldGained}</span>
+          {report.loserGoldLost ? <span>Loser gold lost: {report.loserGoldLost}</span> : null}
+          <span>XP: {report.experienceGained}</span>
+        </div>
+      )}
+
       <div className="combat-arena">
         <Side
           name={leftName}

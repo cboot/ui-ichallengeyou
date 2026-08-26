@@ -225,9 +225,7 @@ export default function Reports({ user, get, post }) {
   const items = Array.isArray(data) ? data : data?.content
 
   return (
-    <section className="reports">
-      <h2>Combat reports</h2>
-
+    <div className="reports">
       <div className="report-tabs">
         <button
           className={tab === TABS.MY ? 'active' : ''}
@@ -274,7 +272,7 @@ export default function Reports({ user, get, post }) {
           </div>
         </div>
       )}
-    </section>
+    </div>
   )
 }
 
@@ -286,6 +284,9 @@ function ReportDetail({ report, onReplay }) {
       <p><strong>Rounds:</strong> {report.rounds}</p>
       <p><strong>Winner HP:</strong> {report.winnerRemainingHealth} | <strong>Loser HP:</strong> {report.loserRemainingHealth}</p>
       <p><strong>Experience gained:</strong> {report.experienceGained}</p>
+      {report.goldGained != null && (
+        <p><strong>Gold gained:</strong> {report.goldGained}{report.loserGoldLost ? ` (loser lost ${report.loserGoldLost})` : ''}</p>
+      )}
       {onReplay && (
         <button className="replay-button" onClick={onReplay}>
           Replay combat

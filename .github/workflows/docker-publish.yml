@@ -62,17 +62,18 @@ jobs:
         uses: appleboy/ssh-action@v1.0.3
         env:
           GHCR_OWNER: ${{ github.repository_owner }}
+          IMAGE_TAG: main
           UI_IMAGE_TAG: main
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
           port: ${{ secrets.VPS_PORT || '22' }}
-          envs: GHCR_OWNER,UI_IMAGE_TAG
+          envs: GHCR_OWNER,UI_IMAGE_TAG,IMAGE_TAG
           script: |
             cd $HOME/ichallengeyou
             if [ -n "${{ secrets.GHCR_PULL_TOKEN }}" ]; then
               echo "${{ secrets.GHCR_PULL_TOKEN }}" | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
             fi
             docker compose -f docker-compose.prod.yml pull web
-            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans --wait

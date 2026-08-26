@@ -3,6 +3,9 @@ import CombatReplay from './CombatReplay'
 import CharacterSheet from './CharacterSheet'
 import Leaderboard from './Leaderboard'
 import Reports from './Reports'
+import Store from './Store'
+import Inventory from './Inventory'
+import Training from './Training'
 
 const VIEWS = {
   LOGIN: 'Login',
@@ -14,6 +17,9 @@ const VIEWS = {
   REPORT: 'Report',
   CHARACTER_SHEET: 'Character Sheet',
   LEADERBOARD: 'Leaderboard',
+  STORE: 'Store',
+  INVENTORY: 'Inventory',
+  TRAINING: 'Training',
 }
 
 function App() {
@@ -37,6 +43,8 @@ function App() {
   const [mockResult, setMockResult] = useState(null)
   const [showPostFight, setShowPostFight] = useState(false)
   const [highlightToken, setHighlightToken] = useState(null)
+  const [battleTab, setBattleTab] = useState('create')
+  const [characterTab, setCharacterTab] = useState('stats')
 
   async function post(path, body) {
     const headers = { 'Content-Type': 'application/json' }
@@ -316,14 +324,14 @@ function App() {
     }
   }
 
-  function updateCharacterStats(characterId, statistics) {
+  function updateCharacter(characterId, character) {
     if (selectedCharacter?.id === characterId) {
-      setSelectedCharacter(prev => ({ ...prev, statistics }))
+      setSelectedCharacter(character)
     }
     if (user?.player?.characters?.[0]?.id === characterId) {
       setUser(prev => {
         const updated = { ...prev, player: { ...prev.player, characters: [...prev.player.characters] } }
-        updated.player.characters[0] = { ...updated.player.characters[0], statistics }
+        updated.player.characters[0] = character
         return updated
       })
     }
@@ -333,8 +341,8 @@ function App() {
     setLoading(true)
     setError(null)
     try {
-      const statistics = await post(`/api/characters/${characterId}/allocate?attribute=${attribute}`, {})
-      updateCharacterStats(characterId, statistics)
+      const character = await post(`/api/characters/${characterId}/allocate?attribute=${attribute}`, {})
+      updateCharacter(characterId, character)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -346,12 +354,22 @@ function App() {
     setLoading(true)
     setError(null)
     try {
-      const statistics = await post(`/api/characters/${characterId}/reset`, {})
-      updateCharacterStats(characterId, statistics)
+      const character = await post(`/api/characters/${characterId}/reset`, {})
+      updateCharacter(characterId, character)
     } catch (err) {
       setError(err.message)
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function refreshUser() {
+    if (!token) return
+    try {
+      const data = await get('/api/users/me')
+      setUser(data)
+    } catch {
+      // refresh is best-effort; callers show their own errors
     }
   }
 
@@ -365,43 +383,67 @@ function App() {
     setView(incomingToken && challengeInfo ? VIEWS.LANDING : VIEWS.LOGIN)
   }
 
+  const SECTIONS = [
+    { view: VIEWS.CHARACTER_SHEET, label: 'Character' },
+    { view: VIEWS.ACCEPT, label: 'Messages' },
+    { view: VIEWS.CHALLENGE, label: 'Battles' },
+    { view: VIEWS.LEADERBOARD, label: 'Leaderboard' },
+    { view: VIEWS.STORE, label: 'Store' },
+  ]
+
+  const activeCharacter = user?.player?.characters?.[0]
+  const level = activeCharacter?.statistics?.level ?? 1
+  const exp = activeCharacter?.statistics?.experience ?? 0
+  const BASE_XP = 100
+  const GROWTH = 1.5
+  const currentThreshold = Math.round(BASE_XP * (Math.pow(GROWTH, level - 1) - 1) / (GROWTH - 1))
+  const nextThreshold = Math.round(BASE_XP * (Math.pow(GROWTH, level) - 1) / (GROWTH - 1))
+  const progress = nextThreshold > currentThreshold
+    ? Math.min(1, Math.max(0, (exp - currentThreshold) / (nextThreshold - currentThreshold)))
+    : 0
+
   return (
     <div className="app">
-      <header>
-        <h1>I Challenge You</h1>
-        <p>Login, challenge a friend, and fight.</p>
+      <header className="app-header">
+        {user ? (
+          <>
+            <div className="player-info">
+              <span className="player-level">Lv. {level}</span>
+              <span className="player-name">{activeCharacter?.name || 'Hero'}</span>
+              <div className="player-xp">
+                <div className="exp-bar">
+                  <div className="exp-fill" style={{ width: `${Math.round(progress * 100)}%` }} />
+                </div>
+              </div>
+            </div>
+            <div className="player-actions">
+              <span
+                className={`status-led ${error ? 'error' : loading ? 'loading' : 'ok'}`}
+                title={error ? 'Error' : loading ? 'Loading' : 'Ready'}
+              />
+              <span className="player-gold">{user.player?.gold ?? 0} gold</span>
+              <button className="logout-button" onClick={logout}>Logout</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="brand">
+              <h1>I Challenge You</h1>
+              <p>Login, challenge a friend, and fight.</p>
+            </div>
+            <nav className="auth-nav">
+              <button className={view === VIEWS.LOGIN ? 'active' : ''} onClick={() => { setSelectedCharacter(null); setView(VIEWS.LOGIN); setError(null) }}>Login</button>
+              <button className={view === VIEWS.REGISTER ? 'active' : ''} onClick={() => { setSelectedCharacter(null); setView(VIEWS.REGISTER); setError(null) }}>Register</button>
+            </nav>
+          </>
+        )}
       </header>
 
-      {user && (
-        <nav>
-          {Object.values(VIEWS).filter(v =>
-            v !== VIEWS.LOGIN && v !== VIEWS.REGISTER && v !== VIEWS.LANDING && v !== VIEWS.REPLAY
-          ).map(v => (
-            <button
-              key={v}
-              className={v === view ? 'active' : ''}
-              onClick={() => { setSelectedCharacter(null); setView(v); setError(null) }}
-            >
-              {v}
-            </button>
-          ))}
-          <button onClick={logout}>Logout</button>
-        </nav>
-      )}
-
-      {!user && (
-        <nav>
-          <button className={view === VIEWS.LOGIN ? 'active' : ''} onClick={() => { setSelectedCharacter(null); setView(VIEWS.LOGIN); setError(null) }}>Login</button>
-          <button className={view === VIEWS.REGISTER ? 'active' : ''} onClick={() => { setSelectedCharacter(null); setView(VIEWS.REGISTER); setError(null) }}>Register</button>
-        </nav>
-      )}
-
+      <main className="main-content">
       {error && <p className="error">{error}</p>}
-      {loading && <p>Loading...</p>}
 
       {view === VIEWS.LOGIN && (
         <section>
-          <h2>Login</h2>
           {incomingToken && challengeInfo && (
             <p className="context-hint">You were challenged by <strong>{challengeInfo.attackerName}</strong>. Log in to accept the challenge.</p>
           )}
@@ -421,14 +463,12 @@ function App() {
 
       {view === VIEWS.REGISTER && (
         <section>
-          <h2>Register</h2>
           {registrationForm()}
         </section>
       )}
 
       {view === VIEWS.LANDING && (
         <section>
-          <h2>You've been challenged!</h2>
           {challengeInfo ? (
             <div className="challenge-landing">
               <p className="landing-attacker"><strong>{challengeInfo.attackerName}</strong> has challenged you to a fight.</p>
@@ -449,7 +489,6 @@ function App() {
 
       {view === VIEWS.REPLAY && (
         <section>
-          <h2>Preview fight</h2>
           <p className="replay-hint">This is a mock battle with a temporary character similar to the challenger.</p>
           {mockResult ? (
             <>
@@ -472,37 +511,48 @@ function App() {
       )}
 
       {view === VIEWS.CHALLENGE && (
-        <section>
-          <h2>Create a challenge</h2>
-          {user && (
-            <>
-              <p>Playing as: <strong>{user.username}</strong></p>
-              <p>Character: {user.player.characters[0].name} ({user.player.characters[0].id})</p>
-              <button onClick={handleCreateChallenge}>Create challenge link</button>
-            </>
-          )}
-          {challenge && (
+        <section className="battles-view">
+          <div className="battles-tabs">
+            <button className={battleTab === 'create' ? 'active' : ''} onClick={() => setBattleTab('create')}>Create</button>
+            <button className={battleTab === 'reports' ? 'active' : ''} onClick={() => setBattleTab('reports')}>Reports</button>
+            <button className={battleTab === 'training' ? 'active' : ''} onClick={() => setBattleTab('training')}>Training</button>
+          </div>
+          {battleTab === 'create' && (
             <div className="card">
-              <p><strong>Token:</strong> {challenge.token}</p>
-              <p><strong>Backend accept endpoint:</strong> {challenge.acceptUrl}</p>
-              {(() => {
-                const shareLink = `${window.location.origin}/?token=${challenge.token}`
-                return (
-                  <>
-                    <p><strong>Share URL:</strong> {shareLink}</p>
-                    <button type="button" onClick={() => navigator.clipboard.writeText(shareLink)}>Copy share link</button>
-                  </>
-                )
-              })()}
-              <p>Open the share URL on another browser to auto-fill the Accept tab.</p>
+              <h3>Create a challenge</h3>
+              {user && (
+                <>
+                  <p>Playing as: <strong>{user.username}</strong></p>
+                  <p>Character: {user.player.characters[0].name} ({user.player.characters[0].id})</p>
+                  <button onClick={handleCreateChallenge}>Create challenge link</button>
+                </>
+              )}
+              {challenge && (
+                <div className="card">
+                  <p><strong>Token:</strong> {challenge.token}</p>
+                  <p><strong>Backend accept endpoint:</strong> {challenge.acceptUrl}</p>
+                  {(() => {
+                    const shareLink = `${window.location.origin}/?token=${challenge.token}`
+                    return (
+                      <>
+                        <p><strong>Share URL:</strong> {shareLink}</p>
+                        <button type="button" onClick={() => navigator.clipboard.writeText(shareLink)}>Copy share link</button>
+                      </>
+                    )
+                  })()}
+                  <p>Open the share URL on another browser to auto-fill the Accept tab.</p>
+                </div>
+              )}
             </div>
           )}
+          {battleTab === 'reports' && <Reports user={user} get={get} post={post} />}
+          {battleTab === 'training' && <Training post={post} user={user} onUserUpdated={refreshUser} />}
         </section>
       )}
 
       {view === VIEWS.ACCEPT && (
-        <section>
-          <h2>Accept a challenge</h2>
+        <section className="messages-view">
+          <p className="messages-hint">Pending challenges from other players.</p>
           {user && (
             <>
               <p>Defender: <strong>{user.username}</strong></p>
@@ -543,6 +593,9 @@ function App() {
               <p><strong>Loser:</strong> {result.loserName}</p>
               <p><strong>Rounds:</strong> {result.rounds}</p>
               <p><strong>Winner HP:</strong> {result.winnerRemainingHealth} | <strong>Loser HP:</strong> {result.loserRemainingHealth}</p>
+              {result.goldGained != null && (
+                <p><strong>Gold gained:</strong> {result.goldGained}{result.loserGoldLost ? ` (loser lost ${result.loserGoldLost})` : ''}</p>
+              )}
               <p><strong>Combat report id:</strong> {result.combatReportId}</p>
               <div className="rounds">
                 {result.roundDetails.map((r, i) => (
@@ -557,27 +610,60 @@ function App() {
         </section>
       )}
 
-      {view === VIEWS.REPORT && (
-        <Reports user={user} get={get} post={post} />
-      )}
-
       {view === VIEWS.CHARACTER_SHEET && (
-        <section>
-          <h2>Character Sheet</h2>
+        <section className="character-view">
+          <div className="character-tabs">
+            <button
+              className={characterTab === 'stats' ? 'active' : ''}
+              onClick={() => setCharacterTab('stats')}
+            >
+              Stats
+            </button>
+            <button
+              className={characterTab === 'inventory' ? 'active' : ''}
+              onClick={() => setCharacterTab('inventory')}
+            >
+              Inventory
+            </button>
+          </div>
           <CharacterSheet
             character={selectedCharacter || user?.player?.characters?.[0]}
             readOnly={selectedCharacter !== null}
             onAllocate={handleAllocateStat}
             onReset={handleResetStats}
+            tab={characterTab}
           />
+          {!selectedCharacter && characterTab === 'inventory' && (
+            <Inventory get={get} post={post} user={user} onCharacterUpdated={updateCharacter} />
+          )}
         </section>
       )}
 
       {view === VIEWS.LEADERBOARD && (
         <section>
-          <h2>Leaderboard</h2>
           <Leaderboard token={token} onSelect={handleSelectFromLeaderboard} />
         </section>
+      )}
+
+      {view === VIEWS.STORE && (
+        <Store get={get} post={post} user={user} onUserUpdated={refreshUser} />
+      )}
+
+      </main>
+      {user && (
+        <nav className="bottom-nav">
+          <div className="bottom-nav-inner">
+            {SECTIONS.map(s => (
+              <button
+                key={s.view}
+                className={view === s.view ? 'active' : ''}
+                onClick={() => { setSelectedCharacter(null); setView(s.view); setError(null) }}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </nav>
       )}
     </div>
   )
